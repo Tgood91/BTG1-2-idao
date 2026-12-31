@@ -4,6 +4,7 @@ process.env.HARDHAT_CONFIG ??= new URL('../hardhat.config.cjs', import.meta.url)
 const hre = createRequire(import.meta.url)('hardhat');
 
 export const DAY = 86400;
+export const WEEK = 7 * DAY;
 export const E18 = 10n ** 18n;
 export const provider = new ethers.BrowserProvider(hre.network.provider, undefined, { cacheTimeout: -1 });
 export const rpc = (method, params = []) => hre.network.provider.send(method, params);

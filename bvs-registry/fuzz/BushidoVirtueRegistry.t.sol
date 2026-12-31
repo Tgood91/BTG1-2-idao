@@ -76,7 +76,7 @@ contract BushidoVirtueRegistryFuzz is Test {
     }
 
     function _decay(uint256 honor, uint256 elapsed) internal pure returns (uint256) {
-        uint256 loss = (elapsed / 1 days) * 100;
+        uint256 loss = (elapsed / 1 weeks) * 100;
         return honor > loss ? honor - loss : 0;
     }
 
@@ -117,14 +117,14 @@ contract BushidoVirtueRegistryFuzz is Test {
     }
 
     function testFuzz_threeTradesMatchModel(uint256[3] memory seeds, uint24[3] memory gaps) public {
-        uint256 honor;
+        uint256 average; // decay is only the time since the last trade: it never enters the average
         uint256 time = START;
         for (uint256 i; i < 3; ++i) {
             time += gaps[i];
             vm.warp(time);
-            uint256 decayed = i == 0 ? 0 : _decay(honor, gaps[i]);
-            honor = (decayed * i + _record(seeds[i], bytes32(i))) / (i + 1);
-            assertEq(reg.honorBps(TRADER), honor);
+            if (i > 0) assertEq(reg.honorBps(TRADER), _decay(average, gaps[i]));
+            average = (average * i + _record(seeds[i], bytes32(i))) / (i + 1);
+            assertEq(reg.honorBps(TRADER), average);
         }
     }
 

@@ -3,7 +3,7 @@ import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ethers } from 'ethers';
 import { compile } from '../compile.js';
-import { deploy, signers, warp, now, reverts, rpc, TYPES, virtues, domainOf, E18, DAY } from './helpers.js';
+import { deploy, signers, warp, now, reverts, rpc, TYPES, virtues, domainOf, E18, DAY, WEEK } from './helpers.js';
 
 let base, mocks, admin, recorder, trader, relayer, other, reg, token, addr, snap, iface, txSeq = 0;
 const TOKEN = '0x' + '22'.repeat(20);
@@ -64,32 +64,41 @@ test('several trades: running mean with no v1-style rounding loss', async () => 
   await trade(virtues(0, 0, 0, 0, 0));
   assert.equal(await reg.honorBps(trader.address), 9230n); // 120000 / 13
 });
-test('decay: 1 honor point per full idle day, floor 0', async () => {
+test('decay: 1 honor point per full idle week, floor 0', async () => {
   await trade(EXAMPLE);
   const t0 = await now();
   const at = async (s) => { await rpc('evm_setNextBlockTimestamp', [t0 + s]); await rpc('evm_mine'); return reg.honorBps(trader.address); };
-  assert.equal(await at(DAY - 1), 8800n);
-  assert.equal(await at(DAY), 8700n);
-  assert.equal(await at(10 * DAY), 7800n);
+  assert.equal(await at(WEEK - 1), 8800n);
+  assert.equal(await at(WEEK), 8700n);
+  assert.equal(await at(10 * WEEK), 7800n);
   assert.equal(await reg.getVotes(trader.address), 1780n * E18);
-  assert.equal(await at(88 * DAY), 0n);
-  assert.equal(await at(4000 * DAY), 0n);
+  assert.equal(await at(88 * WEEK), 0n);
+  assert.equal(await at(4000 * WEEK), 0n);
   assert.equal(await reg.getVotes(trader.address), 1000n * E18);
 });
-test('a new trade averages against the decayed score, so it does not erase the decay', async () => {
+test('a new trade ends the idle penalty, and its quality counts in the average', async () => {
   await trade(PERFECT);
-  await warp(50 * DAY);
-  await trade(PERFECT);
-  assert.equal(await reg.honorBps(trader.address), 7500n); // (50 + 100) / 2
+  await warp(50 * WEEK);
+  assert.equal(await reg.honorBps(trader.address), 5000n);
+  await trade(EXAMPLE);
+  assert.equal(await reg.honorBps(trader.address), 9400n); // (100 + 88) / 2
+});
+test('patience: one good trade a month for 3 years keeps honor at 84-88', async () => {
+  for (let month = 0; month < 36; month++) {
+    await trade(EXAMPLE);
+    assert.equal(await reg.honorBps(trader.address), 8800n, `after trade ${month + 1}`);
+    await warp(30 * DAY);
+    assert.equal(await reg.honorBps(trader.address), 8400n, `a month after trade ${month + 1}`);
+  }
 });
 test('snapshot: trades and decay after the snapshot do not change past votes', async () => {
   await trade(EXAMPLE);
-  await warp(2 * DAY);
+  await warp(2 * WEEK);
   const t = (await now()) - 1;
   const before = await reg.getPastVotes(trader.address, t);
   assert.equal(before, 1870n * E18);
   await trade(PERFECT);
-  await warp(30 * DAY);
+  await warp(30 * WEEK);
   assert.equal(await reg.getPastVotes(trader.address, t), before);
   await fails(reg.pastHonorBps(trader.address, (await now()) + 5), 'TimepointNotInPast');
 });

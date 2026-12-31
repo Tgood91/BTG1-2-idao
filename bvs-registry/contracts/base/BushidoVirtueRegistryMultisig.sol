@@ -14,7 +14,8 @@ import {BushidoVirtueAccessControl} from "./BushidoVirtueAccessControl.sol";
 /// @notice Records recorder-signed trades, turns them into an honor score, and weights votes by honor.
 ///
 /// - Honor: average of five 0-10 virtues, scaled to 0-100. Across trades it is a running mean.
-/// - Decay: 1 honor point (out of 100) per full day since the trader's last recorded trade, floor 0.
+/// - Decay: 1 honor point (out of 100) per full week since the trader's last recorded trade, floor 0. It is a penalty
+///   for being idle: the next recorded trade ends it, so trading rarely but well does not wear honor down.
 /// - Votes: tokens x (1 + honor / 100), so at most 2.0x. No tokens, no votes.
 ///
 /// @dev Honor is stored in basis points (88 honor = 8800) so that averages do not lose whole points to rounding.
@@ -43,8 +44,8 @@ contract BushidoVirtueRegistryMultisig is BushidoVirtueAccessControl, EIP712, No
 
     uint8 public constant MAX_VIRTUE = 10;
     uint256 public constant BPS = 10_000;
-    /// @notice Honor points (0-100 scale) lost per full day without a recorded trade.
-    uint256 public constant VIRTUE_DECAY_PER_DAY = 1;
+    /// @notice Honor points (0-100 scale) lost per full 7 days without a recorded trade.
+    uint256 public constant VIRTUE_DECAY_PER_WEEK = 1;
     uint256 private constant BPS_PER_HONOR_POINT = 100;
 
     bytes32 public constant VIRTUES_TYPEHASH =
@@ -109,10 +110,7 @@ contract BushidoVirtueRegistryMultisig is BushidoVirtueAccessControl, EIP712, No
         if (!_isValidRecorderSignature(signer, hashTrade(t), signature)) revert InvalidSignature();
 
         isRecorded[t.trader][t.txHash] = true;
-        // Average against the decayed score, so one new trade does not undo the decay.
-        uint256 count = tradeCount[t.trader]++;
-        uint256 newHonor = (honorBps(t.trader) * count + honorOfTrade) / (count + 1);
-        _honorHistory[t.trader].push(uint48(block.timestamp), uint208((block.timestamp << 16) | newHonor));
+        uint256 newHonor = _addToAverage(t.trader, honorOfTrade);
 
         emit TradeRecorded(
             t.trader,
@@ -126,6 +124,15 @@ contract BushidoVirtueRegistryMultisig is BushidoVirtueAccessControl, EIP712, No
             t.nonce,
             newHonor
         );
+    }
+
+    /// @dev Averages the stored score, not the decayed one. Otherwise every gap between trades would be lost for good,
+    /// and a patient trader with many good trades would still sink towards 0.
+    function _addToAverage(address trader, uint256 honorOfTrade) private returns (uint256 newHonor) {
+        uint256 count = tradeCount[trader]++;
+        uint256 average = uint16(_honorHistory[trader].latest());
+        newHonor = (average * count + honorOfTrade) / (count + 1);
+        _honorHistory[trader].push(uint48(block.timestamp), uint208((block.timestamp << 16) | newHonor));
     }
 
     /// @dev True if `signature` is from `signer`: either its own key (ECDSA) or its code (ERC-1271, e.g. a Safe).
@@ -199,7 +206,7 @@ contract BushidoVirtueRegistryMultisig is BushidoVirtueAccessControl, EIP712, No
         if (packed == 0) return 0; // no trade yet
         uint256 honor = uint16(packed);
         uint256 lastTradeAt = packed >> 16;
-        uint256 loss = ((timepoint - lastTradeAt) / 1 days) * VIRTUE_DECAY_PER_DAY * BPS_PER_HONOR_POINT;
+        uint256 loss = ((timepoint - lastTradeAt) / 1 weeks) * VIRTUE_DECAY_PER_WEEK * BPS_PER_HONOR_POINT;
         return honor > loss ? honor - loss : 0;
     }
 
