@@ -43,7 +43,8 @@ npm run test:fuzz   # Foundry, 50,000 runs per test, about a minute
 
 ## Deploy
 
-1. In the Safe app, open Transaction Builder and load `build/safe-deploy-registry.json`.
+1. In the Safe app, open Transaction Builder and load `build/safe-deploy-registry.json`. Or turn on Custom data and
+   paste `build/safe-custom-data.txt`. `build/registry-abi.json` is for using the registry once it is deployed.
 2. Check that it is one call to the CREATE2 factory `0x4e59b44847b379578588920cA78FbF26c0B4956C` with value 0. Simulate, sign.
 3. Verify on Basescan as Standard-Json-Input, compiler v0.8.24+commit.e11b9ed9, with `build/standard-input.json` and
    `build/constructor-args.txt`.

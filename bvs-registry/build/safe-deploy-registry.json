@@ -1,14 +1,14 @@
 {
   "version": "1.0",
   "chainId": "8453",
-  "createdAt": 1798735685154,
+  "createdAt": 1798735821635,
   "meta": {
     "name": "Deploy Bushido Virtue Registry",
     "description": "Deploys BushidoVirtueRegistryMultisig to 0xA88Bb57A9Eba0A977f1Ec884a55C091E7Ec2aaBA",
     "txBuilderVersion": "1.16.5",
     "createdFromSafeAddress": "0x2c46cb71717134E44095b68Da7437E9ba06342C5",
     "createdFromOwnerAddress": "",
-    "checksum": "0x1b6e5168a381085cc1bd028e45fbc8446970525a5d133880b01577f40809faba"
+    "checksum": "0x72920693f3cbdfb872de93e5ffd6667fb71e2e7a526cbbb4cb92ea100628aaed"
   },
   "transactions": [
     {

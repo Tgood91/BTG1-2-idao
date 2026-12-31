@@ -59,5 +59,7 @@ if (Object.values(checks).includes(false)) process.exit(1);
 fs.mkdirSync('build', { recursive: true });
 fs.writeFileSync('build/safe-deploy-registry.json', JSON.stringify(batch, null, 2));
 fs.writeFileSync('build/standard-input.json', JSON.stringify(input));
+fs.writeFileSync('build/safe-custom-data.txt', data + '\n'); // the same transaction, to paste by hand
+fs.writeFileSync('build/registry-abi.json', JSON.stringify(C.abi, null, 2) + '\n');
 fs.writeFileSync('build/constructor-args.txt', args.slice(2) + '\n');
 console.log(`registry ${registry}\ngas ${Number(rc.gasUsed)}\ncalldata bytes ${(call.length - 2) / 2}`);
