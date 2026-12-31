@@ -1,0 +1,14 @@
+[profile.default]
+src = "contracts/base"
+test = "fuzz"
+libs = ["../lib", "node_modules"]
+solc_version = "0.8.24"
+evm_version = "shanghai"
+optimizer = true
+optimizer_runs = 50_000
+remappings = ["forge-std/=../lib/forge-std/src/", "@openzeppelin/=node_modules/@openzeppelin/"]
+
+allow_paths = [".."]
+
+[fuzz]
+runs = 50_000

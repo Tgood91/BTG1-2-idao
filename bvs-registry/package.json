@@ -1,0 +1,19 @@
+{
+  "name": "bvs-registry",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/base-registry.test.js test/old-contracts.test.js test/deploy-page.test.js",
+    "test:fork": "node --test test/safe-fork.test.js test/safe-live-fork.test.js test/runes-fork.test.js",
+    "test:fuzz": "forge test",
+    "deploy:safe": "node safe-deploy.js"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.1.0",
+    "ethers": "^6.18.0",
+    "hardhat": "^2.30.0",
+    "openzeppelin-v4": "npm:@openzeppelin/contracts@4.9.6",
+    "solc": "0.8.24"
+  }
+}
