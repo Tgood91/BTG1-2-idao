@@ -43,6 +43,13 @@ npm run test:fuzz   # Foundry, 50,000 runs per test, about a minute
 
 ## Deploy
 
+**One button:** open `deploy/index.html` in the browser inside the wallet app, with the Safe owner
+`0xBA397fAae1D5Fe10C0356f2e585bef34577ab111` connected:
+https://raw.githack.com/Tgood91/BTG1-2-idao/main/bvs-registry/deploy/index.html. The page simulates first, refuses if the
+address would differ, and checks the live contract afterwards. The signing wallet gets no rights: the Safe is the admin.
+
+**Or from the Safe:**
+
 1. In the Safe app, open Transaction Builder and load `build/safe-deploy-registry.json`. Or turn on Custom data and
    paste `build/safe-custom-data.txt`. `build/registry-abi.json` is for using the registry once it is deployed.
 2. Check that it is one call to the CREATE2 factory `0x4e59b44847b379578588920cA78FbF26c0B4956C` with value 0. Simulate, sign.

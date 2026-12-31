@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deploy Bushido Virtue Registry</title>
+<style>
+  :root { --bg:#0b0b10; --card:#15151d; --text:#e8e8ef; --muted:#9a9aab; --accent:#6a58f5; --ok:#4ade80; --bad:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:4px 0 2px; } .sub { color:var(--muted); font-size:14px; margin:0 0 14px; }
+  .card { background:var(--card); border:1px solid #262633; border-radius:12px; padding:14px; margin-bottom:12px; }
+  dl { margin:0; } dt { font-size:13px; color:var(--muted); } dd { margin:0 0 10px; overflow-wrap:anywhere; } dd:last-child { margin-bottom:0; }
+  code { font:13px ui-monospace, Menlo, monospace; }
+  button { width:100%; min-height:52px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-weight:700; font-size:17px; }
+  button:disabled { background:#2b2b38; color:#a3a3b5; }
+  button:focus-visible, a:focus-visible { outline:3px solid #8ab4ff; outline-offset:2px; }
+  #status { margin:12px 0 0; overflow-wrap:anywhere; } #status:empty { display:none; }
+  #checks { list-style:none; margin:10px 0 0; padding:0; } #checks:empty { display:none; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } a { color:#8ab4ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deploy Bushido Virtue Registry</h1>
+  <p class="sub">Base mainnet. One transaction, normally well under $1. The wallet that signs gets no rights over the registry.</p>
+  <div class="card">
+    <button id="go" disabled>Checking Base…</button>
+    <p id="status" role="status"></p>
+    <ul id="checks"></ul>
+  </div>
+  <div class="card"><dl>
+    <dt>Owner wallet that signs</dt><dd><code id="owner"></code></dd>
+    <dt>Registry address</dt><dd><code id="registry"></code></dd>
+    <dt>Admin and recorder (Safe)</dt><dd><code id="safe"></code></dd>
+    <dt>Recorder (wallet)</dt><dd><code id="wallet"></code></dd>
+    <dt>Voting token (WRunes)</dt><dd><code id="wrunes"></code></dd>
+    <dt>Decay, cannot be changed later</dt><dd>1 honor point per full week without a trade</dd>
+  </dl></div>
+</main>
+<script type="module">
+// No libraries: the page only talks to the wallet and to Base's public RPC. test/deploy-page.test.js checks these
+// constants against the contract. The registry address commits to every byte of the deployment data (CREATE2), so the
+// page simulates first and refuses to continue unless the result is exactly REGISTRY.
+const CHAIN = { id: 8453, hex: '0x2105', rpc: 'https://mainnet.base.org', explorer: 'https://basescan.org' };
+const OWNER = '0xBA397fAae1D5Fe10C0356f2e585bef34577ab111';
+const REGISTRY = '0xA88Bb57A9Eba0A977f1Ec884a55C091E7Ec2aaBA';
+const FACTORY = '0x4e59b44847b379578588920cA78FbF26c0B4956C';
+const SAFE = '0x2c46cb71717134E44095b68Da7437E9ba06342C5';
+const WALLET = '0x4DC07B1c2167CC1aAAa75424b3229Bc55C6186f8';
+const WRUNES = '0x4Eb63A8b02d0BDc538Ab78c5A3C3bDb0a25FcfBC';
+const RECORDER_ROLE = '0xf996da754c790e95d5c7ca3330cfcad529487fe9d1d8edb7afc65076fdf9adb4';
+const SEL = { defaultAdmin: '0x84ef8ffc', votingToken: '0xb0340123', hasRole: '0x91d14854', VIRTUE_DECAY_PER_WEEK: '0xabcb9455' };
+
+const $ = (id) => document.getElementById(id);
+const eq = (a, b) => a.toLowerCase() === b.toLowerCase();
+const word = (hex) => hex.replace(/^0x/, '').toLowerCase().padStart(64, '0');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const eth = (wei) => (Number(wei) / 1e18).toFixed(6);
+for (const [id, v] of Object.entries({ owner: OWNER, registry: REGISTRY, safe: SAFE, wallet: WALLET, wrunes: WRUNES })) $(id).textContent = v;
+
+function say(text, cls = '', link) {
+  $('status').className = cls; $('status').textContent = text;
+  if (link) { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'View on Basescan'; $('status').append(' ', a); }
+}
+function button(text, enabled) { $('go').textContent = text; $('go').disabled = !enabled; }
+
+/** Reads go to the public RPC. Network trouble is retried; an answer from the chain (such as a revert) is not. */
+async function read(method, ...params) {
+  for (let i = 0; ; i++) {
+    let r;
+    try { r = await (await fetch(CHAIN.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); }
+    catch { if (i < 3) { await sleep(700 * (i + 1)); continue; } throw new Error('could not reach Base. Check your connection and try again.'); }
+    if (r.error) throw new Error(r.error.message);
+    return r.result;
+  }
+}
+const isDeployed = async () => (await read('eth_getCode', REGISTRY, 'latest')) !== '0x';
+const call = (data) => read('eth_call', { to: REGISTRY, data }, 'latest');
+
+async function showDeployed(txHash) {
+  button('Deployed', false);
+  const role = (who) => SEL.hasRole + word(RECORDER_ROLE) + word(who);
+  const checks = [
+    ['The Safe is the admin', SEL.defaultAdmin, SAFE], ['The Safe can record trades', role(SAFE), '1'],
+    ['The wallet can record trades', role(WALLET), '1'], ['Votes use your WRunes', SEL.votingToken, WRUNES],
+    ['Decay is 1 point per week', SEL.VIRTUE_DECAY_PER_WEEK, '1'],
+  ];
+  const results = await Promise.all(checks.map(async ([, data, want]) => (await call(data)) === '0x' + word(want)));
+  $('checks').replaceChildren(...checks.map(([label], i) => {
+    const li = document.createElement('li'); li.className = results[i] ? 'ok' : 'bad'; li.textContent = `${results[i] ? '✓' : '✗'} ${label}`; return li;
+  }));
+  const good = results.every(Boolean);
+  say(good ? 'The registry is live on Base.' : 'The registry is live, but a check failed. Do not use it yet.', good ? 'ok' : 'bad',
+    txHash ? `${CHAIN.explorer}/tx/${txHash}` : `${CHAIN.explorer}/address/${REGISTRY}`);
+}
+
+async function deploy() {
+  const w = window.ethereum;
+  if (!w) throw new Error('no wallet found. Open this page in the browser inside your wallet app.');
+  const [me] = await w.request({ method: 'eth_requestAccounts' });
+  if (!me || !eq(me, OWNER)) throw new Error(`the connected wallet is ${me}. Switch to ${OWNER} and try again.`);
+  const onBase = async () => parseInt(await w.request({ method: 'eth_chainId' }), 16) === CHAIN.id;
+  if (!(await onBase())) {
+    await w.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAIN.hex }] });
+    if (!(await onBase())) throw new Error('the wallet is not on Base.');
+  }
+  if (await isDeployed()) return showDeployed();
+
+  say('Checking the deployment…');
+  const file = await fetch('../build/safe-custom-data.txt');
+  if (!file.ok) throw new Error('could not load the deployment data. Reload and try again.');
+  const tx = { from: me, to: FACTORY, value: '0x0', data: (await file.text()).trim() };
+  const made = await read('eth_call', tx, 'latest');
+  if (!eq(made, REGISTRY)) throw new Error('the deployment data does not produce the expected address, so nothing was sent.');
+  const [estimate, price, balance] = (await Promise.all([read('eth_estimateGas', tx), read('eth_gasPrice'), read('eth_getBalance', me, 'latest')])).map(BigInt);
+  const gas = estimate * 115n / 100n;
+  if (balance < gas * price) throw new Error(`this wallet has ${eth(balance)} ETH on Base and needs about ${eth(gas * price)}.`);
+
+  say(`Checks passed. Confirm in your wallet (about ${eth(estimate * price)} ETH).`);
+  const hash = await w.request({ method: 'eth_sendTransaction', params: [{ ...tx, gas: '0x' + gas.toString(16) }] });
+  button('Deploying…', false); say('Sent. Waiting for Base…', '', `${CHAIN.explorer}/tx/${hash}`);
+  for (let i = 0; i < 90; i++) {
+    if (await isDeployed()) return showDeployed(hash);
+    const receipt = await read('eth_getTransactionReceipt', hash).catch(() => null);
+    if (receipt?.status === '0x0') throw new Error('the transaction failed on Base. Nothing was deployed.');
+    await sleep(2000);
+  }
+  throw new Error('it is taking longer than usual. Do not send it again: reload this page in a few minutes to check.');
+}
+
+$('go').onclick = async () => {
+  button('Working…', false); say('Connecting to your wallet…');
+  try { await deploy(); }
+  catch (e) { say(e?.code === 4001 ? 'You cancelled in the wallet. Nothing was sent.' : `Stopped: ${e?.message ?? e}`, 'bad'); button('Deploy registry', true); }
+};
+try { if (await isDeployed()) await showDeployed(); else button('Deploy registry', true); }
+catch (e) { say(`Stopped: ${e.message}`, 'bad'); button('Try again', true); $('go').onclick = () => location.reload(); }
+</script>
+</body>
+</html>

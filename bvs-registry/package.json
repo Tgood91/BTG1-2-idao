@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "test": "node --test test/base-registry.test.js test/old-contracts.test.js",
+    "test": "node --test test/base-registry.test.js test/old-contracts.test.js test/deploy-page.test.js",
     "test:fork": "node --test test/safe-fork.test.js test/safe-live-fork.test.js test/runes-fork.test.js",
     "test:fuzz": "forge test",
     "deploy:safe": "node safe-deploy.js"
